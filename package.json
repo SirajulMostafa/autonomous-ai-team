@@ -1,0 +1,28 @@
+{
+  "name": "autonomous-ai-team",
+  "version": "1.0.0",
+  "description": "Virtual AI Software Engineering Office — assign tasks, run parallel AI agents, schedule recurring jobs, and manage team workflows.",
+  "type": "module",
+  "scripts": {
+    "dev": "concurrently -n API,WEB -c cyan,green \"node --watch server/index.js\" \"vite\"",
+    "server": "node server/index.js",
+    "client": "vite",
+    "build": "tsc --noEmit && vite build",
+    "start": "node server/index.js",
+    "check": "tsc --noEmit && node --check server/index.js"
+  },
+  "dependencies": {
+    "express": "^4.21.2",
+    "lucide-react": "^0.475.0",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0"
+  },
+  "devDependencies": {
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "@vitejs/plugin-react": "^4.3.4",
+    "concurrently": "^9.1.2",
+    "typescript": "^5.7.3",
+    "vite": "^6.1.0"
+  }
+}
