@@ -22,10 +22,18 @@ function atomicWriteJson(filePath, data) {
   fs.renameSync(tmpPath, filePath);
 }
 
+const DEPRECATED_MODEL_RE = /^gemini-(1\.5|2\.0|2\.5)-/i;
+
+function normalizeGeminiModel(model) {
+  const clean = String(model || '').trim();
+  if (!clean || DEPRECATED_MODEL_RE.test(clean)) return 'gemini-helium';
+  return clean;
+}
+
 const DEFAULT_SETTINGS = {
   providerMode: process.env.GEMINI_API_KEY ? 'gemini' : 'simulation',
   geminiApiKey: process.env.GEMINI_API_KEY || '',
-  geminiModel: process.env.GEMINI_MODEL || 'gemini-2.5-flash',
+  geminiModel: normalizeGeminiModel(process.env.GEMINI_MODEL),
   maxConcurrency: 4,
   simulationSpeed: 'realistic', // 'fast' | 'realistic'
   autoStartScheduled: true,
@@ -62,11 +70,16 @@ export class OfficeStore extends EventEmitter {
     if (fs.existsSync(SETTINGS_PATH)) {
       try {
         const parsed = JSON.parse(fs.readFileSync(SETTINGS_PATH, 'utf8'));
-        return {
+        const merged = {
           ...DEFAULT_SETTINGS,
           ...parsed,
+          geminiModel: normalizeGeminiModel(parsed.geminiModel || process.env.GEMINI_MODEL),
           geminiApiKey: parsed.geminiApiKey || process.env.GEMINI_API_KEY || '',
         };
+        if (parsed.geminiModel && parsed.geminiModel !== merged.geminiModel) {
+          atomicWriteJson(SETTINGS_PATH, merged);
+        }
+        return merged;
       } catch {
         // Fallback to defaults
       }

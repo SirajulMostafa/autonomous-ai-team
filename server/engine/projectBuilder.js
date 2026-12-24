@@ -6,6 +6,26 @@ import {
   sanitizeSlug,
   writeWorkspaceFile,
 } from './workspaceManager.js';
+import { callGeminiInteraction } from './aiProvider.js';
+
+const FILES_RESPONSE_SCHEMA = {
+  type: 'object',
+  properties: {
+    summary: { type: 'string' },
+    files: {
+      type: 'array',
+      items: {
+        type: 'object',
+        properties: {
+          path: { type: 'string' },
+          content: { type: 'string' },
+        },
+        required: ['path', 'content'],
+      },
+    },
+  },
+  required: ['summary', 'files'],
+};
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -80,39 +100,18 @@ function detectDomain(name, prompt) {
 }
 
 async function callGeminiStructured({ apiKey, model, systemPrompt, userPrompt }) {
-  const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
-  const res = await fetch(endpoint, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      'x-goog-api-key': apiKey,
-    },
-    body: JSON.stringify({
-      systemInstruction: { parts: [{ text: systemPrompt }] },
-      contents: [{ role: 'user', parts: [{ text: userPrompt }] }],
-      generationConfig: {
-        temperature: 0.3,
-        maxOutputTokens: 8192,
-        responseMimeType: 'application/json',
-      },
-    }),
-    signal: AbortSignal.timeout(45_000),
+  const { text } = await callGeminiInteraction({
+    apiKey,
+    model: model || 'gemini-helium',
+    systemInstruction: systemPrompt,
+    input: userPrompt,
+    temperature: 0.3,
+    maxOutputTokens: 8192,
+    jsonSchema: FILES_RESPONSE_SCHEMA,
+    timeoutMs: 55_000,
   });
 
-  if (!res.ok) {
-    const errText = await res.text().catch(() => res.statusText);
-    throw new Error(`Gemini HTTP ${res.status}: ${errText.slice(0, 180)}`);
-  }
-
-  const data = await res.json();
-  const raw =
-    data?.candidates?.[0]?.content?.parts
-      ?.map((p) => p.text || '')
-      .join('')
-      .trim() || '';
-
-  if (!raw) throw new Error('Gemini returned empty JSON output');
-  return JSON.parse(raw);
+  return JSON.parse(text);
 }
 
 function buildStarterArchitectureFiles(project, domain) {

@@ -727,8 +727,11 @@ export function SettingsDialog({
                     value={geminiModel}
                     onChange={(e) => setGeminiModel(e.target.value)}
                   >
-                    <option value="gemini-2.5-flash">gemini-2.5-flash (Fast & Free Tier)</option>
-                    <option value="gemini-2.5-pro">gemini-2.5-pro (Deep Reasoning)</option>
+                    <option value="gemini-helium">gemini-helium (Default — Fast &amp; Coding)</option>
+                    <option value="gemini-4-neon">gemini-4-neon (Frontier Intelligence, Fast)</option>
+                    <option value="gemini-4-carbon">gemini-4-carbon (Deepest Reasoning &amp; Audits)</option>
+                    <option value="gemini-3.5-flash-lite">gemini-3.5-flash-lite (Lowest-Cost High Speed)</option>
+                    <option value="gemini-4-hydrogen">gemini-4-hydrogen (Fast General Purpose)</option>
                   </select>
                 </div>
                 <button type="button" className="btn" onClick={handleTest}>

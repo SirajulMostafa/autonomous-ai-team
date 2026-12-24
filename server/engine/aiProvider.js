@@ -5,6 +5,105 @@
  *   2. Live Google Gemini API Mode (optional BYOK via Settings or GEMINI_API_KEY)
  */
 
+const INTERACTIONS_URL = 'https://generativelanguage.googleapis.com/v1/interactions';
+
+export function extractInteractionText(data) {
+  if (typeof data?.output_text === 'string' && data.output_text.trim()) {
+    return data.output_text.trim();
+  }
+  const steps = Array.isArray(data?.steps) ? data.steps : [];
+  const textParts = [];
+  for (let i = steps.length - 1; i >= 0; i--) {
+    const step = steps[i];
+    if (step?.type !== 'model_output') {
+      if (textParts.length > 0) break;
+      continue;
+    }
+    const parts = Array.isArray(step.content) ? step.content : [];
+    for (const item of parts) {
+      if (item?.type === 'text' && typeof item.text === 'string') {
+        textParts.unshift(item.text);
+      }
+    }
+  }
+  if (textParts.length > 0) return textParts.join('\n').trim();
+
+  // Fallback for legacy outputs shape if ever returned
+  const outputs = Array.isArray(data?.outputs) ? data.outputs : [];
+  const legacyText = outputs
+    .map((o) => (typeof o?.text === 'string' ? o.text : ''))
+    .filter(Boolean)
+    .join('\n')
+    .trim();
+  return legacyText;
+}
+
+export async function callGeminiInteraction({
+  apiKey,
+  model = 'gemini-helium',
+  systemInstruction,
+  input,
+  temperature = 0.4,
+  maxOutputTokens = 2048,
+  jsonSchema = null,
+  timeoutMs = 45_000,
+}) {
+  const cleanModel = String(model || 'gemini-helium').trim();
+  const payload = {
+    model: cleanModel,
+    input,
+    store: false,
+    generation_config: {
+      temperature,
+      max_output_tokens: maxOutputTokens,
+    },
+  };
+  if (systemInstruction) {
+    payload.system_instruction = systemInstruction;
+  }
+  if (jsonSchema) {
+    payload.response_format = {
+      type: 'text',
+      mime_type: 'application/json',
+      schema: jsonSchema,
+    };
+  }
+
+  const res = await fetch(INTERACTIONS_URL, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'x-goog-api-key': apiKey.trim(),
+    },
+    body: JSON.stringify(payload),
+    signal: AbortSignal.timeout(timeoutMs),
+  });
+
+  if (!res.ok) {
+    const errText = await res.text().catch(() => res.statusText);
+    let message = errText;
+    try {
+      const parsed = JSON.parse(errText);
+      message = parsed?.error?.message || errText;
+    } catch {
+      // Keep raw error text
+    }
+    throw new Error(`HTTP ${res.status}: ${String(message).slice(0, 200)}`);
+  }
+
+  const data = await res.json();
+  const text = extractInteractionText(data);
+  if (!text) {
+    throw new Error('Empty response returned by Gemini API');
+  }
+  const usageTokens =
+    data?.usage?.total_tokens ||
+    (data?.usage?.total_input_tokens || 0) + (data?.usage?.total_output_tokens || 0) ||
+    Math.max(400, Math.round(text.length / 4));
+
+  return { text, usageTokens, raw: data };
+}
+
 export async function generateDeliverable({
   agent,
   task,
@@ -20,7 +119,7 @@ export async function generateDeliverable({
         knowledgeDocs,
         upstreamTask,
         apiKey: settings.geminiApiKey,
-        model: settings.geminiModel || 'gemini-2.5-flash',
+        model: settings.geminiModel || 'gemini-helium',
       });
     } catch (err) {
       return {
@@ -51,10 +150,7 @@ async function runGeminiGeneration({ agent, task, knowledgeDocs, upstreamTask, a
     ? `\n\n## CEO Revision Feedback to Address\n${task.revisionNotes}`
     : '';
 
-  const prompt = `You are ${agent.name}, working as ${agent.role} (${agent.department}) in a software development team.
-Role Guidance: ${agent.systemPrompt}
-
-## Engineering Knowledge Base
+  const prompt = `## Engineering Knowledge Base
 ${kbContext || 'Standard clean-code and security practices apply.'}${upstreamContext}${revisionContext}
 
 ## Assigned Task
@@ -67,43 +163,15 @@ Respond in clean Markdown with:
 2. Concrete technical deliverable (architecture spec, clean code snippet/diff, review findings, or test plan appropriate to your role)
 3. Verification checklist & handoff notes for teammates.`;
 
-  const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
-  const res = await fetch(endpoint, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      'x-goog-api-key': apiKey,
-    },
-    body: JSON.stringify({
-      contents: [{ role: 'user', parts: [{ text: prompt }] }],
-      generationConfig: {
-        temperature: 0.4,
-        maxOutputTokens: 1600,
-      },
-    }),
-    signal: AbortSignal.timeout(30_000),
+  const { text, usageTokens } = await callGeminiInteraction({
+    apiKey,
+    model,
+    systemInstruction: `You are ${agent.name}, working as ${agent.role} (${agent.department}) in a software development team. ${agent.systemPrompt}`,
+    input: prompt,
+    temperature: 0.4,
+    maxOutputTokens: 2048,
+    timeoutMs: 35_000,
   });
-
-  if (!res.ok) {
-    const errText = await res.text().catch(() => res.statusText);
-    throw new Error(`HTTP ${res.status}: ${errText.slice(0, 180)}`);
-  }
-
-  const data = await res.json();
-  const text =
-    data?.candidates?.[0]?.content?.parts
-      ?.map((p) => p.text || '')
-      .join('\n')
-      .trim() || '';
-
-  if (!text) {
-    throw new Error('Empty response returned by Gemini API');
-  }
-
-  const usageTokens =
-    (data?.usageMetadata?.promptTokenCount || 0) +
-    (data?.usageMetadata?.candidatesTokenCount || 0) ||
-    Math.max(400, Math.round(text.length / 4));
 
   const firstParagraph = text
     .split('\n')
@@ -295,26 +363,22 @@ ${revisionBlock}
   };
 }
 
-export async function testGeminiConnection(apiKey, model = 'gemini-2.5-flash') {
+export async function testGeminiConnection(apiKey, model = 'gemini-helium') {
   if (!apiKey || !apiKey.trim()) {
     return { ok: false, message: 'No API key provided.' };
   }
-  const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
-  const res = await fetch(endpoint, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      'x-goog-api-key': apiKey.trim(),
-    },
-    body: JSON.stringify({
-      contents: [{ role: 'user', parts: [{ text: 'Reply with OK in one word.' }] }],
-      generationConfig: { maxOutputTokens: 16 },
-    }),
-    signal: AbortSignal.timeout(12_000),
-  });
-  if (!res.ok) {
-    const errText = await res.text().catch(() => res.statusText);
-    return { ok: false, message: `HTTP ${res.status}: ${errText.slice(0, 140)}` };
+  const cleanModel = String(model || 'gemini-helium').trim();
+  try {
+    await callGeminiInteraction({
+      apiKey,
+      model: cleanModel,
+      input: 'Reply with OK in one word.',
+      temperature: 0,
+      maxOutputTokens: 16,
+      timeoutMs: 15_000,
+    });
+    return { ok: true, message: `Connected successfully to ${cleanModel}!` };
+  } catch (err) {
+    return { ok: false, message: err.message };
   }
-  return { ok: true, message: `Connected successfully to ${model}!` };
 }
