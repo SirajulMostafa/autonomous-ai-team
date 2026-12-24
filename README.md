@@ -12,29 +12,28 @@ A full-stack **Virtual AI Engineering Office** web application built for learnin
 - **Team Roster & Office Knowledge Base:** Hire custom AI agents with custom role prompts/skills and maintain shared engineering SOPs loaded automatically into runs.
 - **Zero-Cost Study Mode + Optional Live Gemini API:** Works out of the box at **$0 cost** using the built-in realistic Study/Simulation engine, or optionally switch to **Live Gemini API** in Settings with a free Google AI Studio key.
 
-## Quick Start (Local)
+## Quick Start (Zero-Install Local Run)
 
 ### Prerequisites
-- Node.js 20+ (tested on Node 22)
+- Node.js 20+ (no `npm install` required to run!)
 
-### 1. Install dependencies
+### Option 1: Run Immediately (Windows / macOS / Linux)
 ```bash
-npm install
-```
-
-### 2. Run in development mode (API + Vite live reload)
-```bash
-npm run dev
-```
-- Frontend UI: `http://localhost:5173`
-- Backend API: `http://localhost:3001`
-
-### 3. Or run as a single production build
-```bash
-npm run build
+git clone https://github.com/SirajulMostafa/autonomous-ai-team.git
+cd autonomous-ai-team
 npm start
 ```
-Then open `http://localhost:3001`.
+Then open `http://localhost:3001` in your browser.  
+On Windows, you can also simply **double-click `start-windows.bat`**.
+
+### Option 2: Frontend Development Mode (if editing `src/`)
+```bash
+npm install
+npm run dev
+```
+- Frontend dev server: `http://localhost:5173`
+- Backend API: `http://localhost:3001`
+- Rebuild the bundled UI into `public/`: `npm run build`
 
 ## Optional: Enable Live Gemini API Mode
 

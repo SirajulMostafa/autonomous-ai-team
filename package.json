@@ -4,15 +4,14 @@
   "description": "Virtual AI Software Engineering Office — assign tasks, run parallel AI agents, schedule recurring jobs, and manage team workflows.",
   "type": "module",
   "scripts": {
-    "dev": "concurrently -n API,WEB -c cyan,green \"node --watch server/index.js\" \"vite\"",
+    "start": "node server/index.js",
     "server": "node server/index.js",
+    "dev": "concurrently -n API,WEB -c cyan,green \"node --watch server/index.js\" \"vite\"",
     "client": "vite",
     "build": "tsc --noEmit && vite build",
-    "start": "node server/index.js",
     "check": "tsc --noEmit && node --check server/index.js"
   },
   "dependencies": {
-    "express": "^4.21.2",
     "lucide-react": "^0.475.0",
     "react": "^19.0.0",
     "react-dom": "^19.0.0"
