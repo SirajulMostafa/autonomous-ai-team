@@ -4,6 +4,7 @@ A full-stack **Virtual AI Engineering Office** web application built for learnin
 
 ## Features
 
+- **End-to-End Real Project Builder (`server/engine/projectBuilder.js` + `workspaceManager.js`):** Describe a software project and watch Architect → Frontend & Backend (in parallel) → Security Code Reviewer → QA Engineer write **real runnable source files** into `workspaces/<project>/`, run real `node --check` + automated smoke tests with an **auto-fix loop**, edit files in the built-in IDE, launch a **Live Preview** (`/preview/<project>/`), and export a standard **`.zip`** archive!
 - **Live Virtual Office Floor:** Organized by engineering department (*Leadership*, *Architecture*, *Engineering*, *Quality & Security*) with real-time agent desk statuses, progress meters, and live SSE telemetry.
 - **Parallel Task Runner (`server/engine/taskRunner.js`):** Bounded concurrent worker pool (configurable 1–8 parallel workers) with priority ordering, live stage logs, downloadable Markdown/code deliverables, and automatic downstream dependency handoffs.
 - **Automated Cron & Timed Scheduler (`server/engine/scheduler.js`):** Supports immediate execution, one-time scheduled runs, and recurring 5-field cron schedules (`*/1 * * * *`, `*/15 * * * *`, `0 9 * * *`, etc.) with pause/resume and manual trigger controls.

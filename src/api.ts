@@ -128,4 +128,46 @@ export const api = {
 
   resetDemo: () =>
     request<OfficeSnapshot>('/api/reset', { method: 'POST' }),
+
+  createProject: (payload: {
+    name: string;
+    goal: string;
+    template: 'webapp' | 'fullstack';
+    requiresApproval: boolean;
+  }) =>
+    request<import('./types').BuiltProject>('/api/projects', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  readProjectFile: (projectId: string, filePath: string) =>
+    request<{ path: string; content: string; size: number; updatedAt: string }>(
+      `/api/projects/${encodeURIComponent(projectId)}/file?path=${encodeURIComponent(filePath)}`
+    ),
+
+  saveProjectFile: (projectId: string, filePath: string, content: string) =>
+    request<{ path: string; size: number; updatedAt: string }>(
+      `/api/projects/${encodeURIComponent(projectId)}/file`,
+      {
+        method: 'PUT',
+        body: JSON.stringify({ path: filePath, content }),
+      }
+    ),
+
+  verifyProject: (projectId: string) =>
+    request<{ project: import('./types').BuiltProject; verification: import('./types').VerificationReport }>(
+      `/api/projects/${encodeURIComponent(projectId)}/verify`,
+      { method: 'POST' }
+    ),
+
+  approveProject: (projectId: string) =>
+    request<import('./types').BuiltProject>(
+      `/api/projects/${encodeURIComponent(projectId)}/approve`,
+      { method: 'POST' }
+    ),
+
+  deleteProject: (projectId: string) =>
+    request<{ ok: boolean }>(`/api/projects/${encodeURIComponent(projectId)}`, {
+      method: 'DELETE',
+    }),
 };

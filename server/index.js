@@ -6,6 +6,16 @@ import { OfficeStore } from './store.js';
 import { ParallelTaskRunner } from './engine/taskRunner.js';
 import { TaskScheduler, computeNextRunAt, describeCron, isValidCron } from './engine/scheduler.js';
 import { testGeminiConnection } from './engine/aiProvider.js';
+import { ProjectBuilder } from './engine/projectBuilder.js';
+import {
+  PREVIEW_MIME_TYPES,
+  buildWorkspaceZipBuffer,
+  deleteProjectWorkspace,
+  listWorkspaceFiles,
+  readWorkspaceFile,
+  resolveWorkspaceFile,
+  writeWorkspaceFile,
+} from './engine/workspaceManager.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC_DIR = path.resolve(__dirname, '../public');
@@ -26,6 +36,7 @@ const MIME_TYPES = {
 
 const store = new OfficeStore();
 const runner = new ParallelTaskRunner(store);
+const projectBuilder = new ProjectBuilder(store, runner);
 const scheduler = new TaskScheduler(store, runner);
 scheduler.start();
 
@@ -78,7 +89,7 @@ function serveStaticFile(res, filePath) {
   }
 }
 
-async function handleApi(req, res, method, pathname) {
+async function handleApi(req, res, method, pathname, url) {
   // --- Health & Telemetry ---
   if (method === 'GET' && pathname === '/api/health') {
     return sendJson(res, 200, {
@@ -289,6 +300,91 @@ async function handleApi(req, res, method, pathname) {
     return sendJson(res, 200, { ok: true });
   }
 
+  // --- Real End-to-End Project Builder ---
+  if (method === 'GET' && pathname === '/api/projects') {
+    const projects = (store.state.projects || []).map((p) => ({
+      ...p,
+      files: listWorkspaceFiles(p.id),
+    }));
+    return sendJson(res, 200, projects);
+  }
+
+  if (method === 'POST' && pathname === '/api/projects') {
+    const result = projectBuilder.createAndBuildProject(body);
+    if (!result.ok) return sendJson(res, 400, { error: result.error });
+    return sendJson(res, 201, result.project);
+  }
+
+  match = pathname.match(/^\/api\/projects\/([^/]+)\/file$/);
+  if (match) {
+    const id = decodeURIComponent(match[1]);
+    const project = store.getProject(id);
+    if (!project) return sendJson(res, 404, { error: 'Project not found.' });
+
+    if (method === 'GET') {
+      const filePath = url.searchParams.get('path') || '';
+      const file = readWorkspaceFile(id, filePath);
+      if (!file) return sendJson(res, 404, { error: `File "${filePath}" not found.` });
+      return sendJson(res, 200, file);
+    }
+
+    if (method === 'PUT') {
+      const filePath = String(body.path || '').trim();
+      if (!filePath) return sendJson(res, 400, { error: 'File path is required.' });
+      const saved = writeWorkspaceFile(id, filePath, body.content ?? '');
+      store.updateProject(id, (p) => {
+        p.files = listWorkspaceFiles(id);
+        p.updatedAt = new Date().toISOString();
+      });
+      return sendJson(res, 200, saved);
+    }
+  }
+
+  match = pathname.match(/^\/api\/projects\/([^/]+)\/(verify|approve|download)$/);
+  if (match) {
+    const id = decodeURIComponent(match[1]);
+    const action = match[2];
+    const project = store.getProject(id);
+    if (!project) return sendJson(res, 404, { error: 'Project not found.' });
+
+    if (method === 'POST' && action === 'verify') {
+      const report = await projectBuilder.runQaAndAutoFix(id);
+      return sendJson(res, 200, { project: store.getProject(id), verification: report });
+    }
+
+    if (method === 'POST' && action === 'approve') {
+      const result = await projectBuilder.approveProject(id);
+      if (!result.ok) return sendJson(res, 400, { error: result.error });
+      return sendJson(res, 200, result.project);
+    }
+
+    if (method === 'GET' && action === 'download') {
+      const zipBuf = buildWorkspaceZipBuffer(id);
+      res.writeHead(200, {
+        'Content-Type': 'application/zip',
+        'Content-Disposition': `attachment; filename="${id}.zip"`,
+        'Content-Length': zipBuf.length,
+      });
+      return res.end(zipBuf);
+    }
+  }
+
+  match = pathname.match(/^\/api\/projects\/([^/]+)$/);
+  if (match) {
+    const id = decodeURIComponent(match[1]);
+    if (method === 'GET') {
+      const project = store.getProject(id);
+      if (!project) return sendJson(res, 404, { error: 'Project not found.' });
+      return sendJson(res, 200, { ...project, files: listWorkspaceFiles(id) });
+    }
+    if (method === 'DELETE') {
+      const ok = store.deleteProject(id);
+      if (!ok) return sendJson(res, 404, { error: 'Project not found.' });
+      deleteProjectWorkspace(id);
+      return sendJson(res, 200, { ok: true });
+    }
+  }
+
   // --- Settings & Demo Reset ---
   if (method === 'PATCH' && pathname === '/api/settings') {
     const updated = store.updateSettings(body);
@@ -318,8 +414,35 @@ const server = http.createServer(async (req, res) => {
     const method = (req.method || 'GET').toUpperCase();
 
     if (pathname.startsWith('/api/')) {
-      await handleApi(req, res, method, pathname);
+      await handleApi(req, res, method, pathname, url);
       return;
+    }
+
+    // Live Preview Server for generated projects: /preview/<projectId>/<file>
+    const previewMatch = pathname.match(/^\/preview\/([^/]+)(\/.*)?$/);
+    if (previewMatch && method === 'GET') {
+      const projectId = decodeURIComponent(previewMatch[1]);
+      if (!previewMatch[2]) {
+        res.writeHead(302, { Location: `/preview/${encodeURIComponent(projectId)}/` });
+        return res.end();
+      }
+      const relPath = previewMatch[2] === '/' ? 'index.html' : previewMatch[2].replace(/^\/+/, '');
+      try {
+        const { resolved } = resolveWorkspaceFile(projectId, relPath);
+        if (fs.existsSync(resolved) && fs.statSync(resolved).isFile()) {
+          const ext = path.extname(resolved).toLowerCase();
+          const data = fs.readFileSync(resolved);
+          res.writeHead(200, {
+            'Content-Type': PREVIEW_MIME_TYPES[ext] || 'application/octet-stream',
+            'X-Content-Type-Options': 'nosniff',
+            'Content-Length': data.length,
+          });
+          return res.end(data);
+        }
+      } catch {
+        // Fall through to 404
+      }
+      return sendJson(res, 404, { error: 'Preview file not found in project workspace.' });
     }
 
     // Serve pre-built frontend from public/

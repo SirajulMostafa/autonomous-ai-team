@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Building2,
+  Rocket,
   Kanban,
   CalendarClock,
   ShieldCheck,
@@ -12,6 +13,7 @@ import {
 import { api } from './api';
 import type { OfficeSnapshot, PublicSettings } from './types';
 import { OfficeFloor } from './components/OfficeFloor';
+import { ProjectStudio } from './components/ProjectStudio';
 import { TaskBoard } from './components/TaskBoard';
 import { PlaybooksScheduler } from './components/PlaybooksScheduler';
 import { ApprovalDesk } from './components/ApprovalDesk';
@@ -19,12 +21,16 @@ import { MeetingRoom } from './components/MeetingRoom';
 import { TeamKnowledge } from './components/TeamKnowledge';
 import { AssignTaskDialog, SettingsDialog, TaskInspectorDialog } from './components/Modals';
 
-type ViewKey = 'floor' | 'board' | 'scheduler' | 'approvals' | 'meeting' | 'team';
+type ViewKey = 'floor' | 'projects' | 'board' | 'scheduler' | 'approvals' | 'meeting' | 'team';
 
 const VIEW_META: Record<ViewKey, { title: string; subtitle: string }> = {
   floor: {
     title: 'Virtual Engineering Office',
     subtitle: 'Monitor AI teammates at their desks and run multiple tasks concurrently.',
+  },
+  projects: {
+    title: 'End-to-End Project Builder',
+    subtitle: 'Generate real runnable projects on disk with parallel agents, automated QA, live preview, and ZIP export.',
   },
   board: {
     title: 'Task Command Board',
@@ -222,6 +228,23 @@ export function App() {
             </button>
 
             <button
+              id="nav-projects"
+              type="button"
+              className={`nav-btn ${activeView === 'projects' ? 'active' : ''}`}
+              onClick={() => setActiveView('projects')}
+            >
+              <span className="nav-btn-left">
+                <Rocket size={16} aria-hidden="true" />
+                Project Builder
+              </span>
+              {(office.projects?.length || 0) > 0 && (
+                <span className={`nav-badge ${office.projects?.some((p) => p.status === 'building') ? 'live' : ''}`}>
+                  {office.projects?.length}
+                </span>
+              )}
+            </button>
+
+            <button
               id="nav-board"
               type="button"
               className={`nav-btn ${activeView === 'board' ? 'active' : ''}`}
@@ -373,6 +396,42 @@ export function App() {
                   'Engineering Manager decomposed directive into parallel sprint tasks!'
                 )
               }
+            />
+          )}
+
+          {activeView === 'projects' && (
+            <ProjectStudio
+              agents={office.agents}
+              projects={office.projects || []}
+              providerMode={office.settings.providerMode}
+              onCreateProject={async (payload) => {
+                try {
+                  const created = await api.createProject(payload);
+                  showToast(`Started end-to-end build for "${created.name}"`);
+                  await refreshOffice();
+                  return created;
+                } catch (err) {
+                  showToast((err as Error).message, true);
+                }
+              }}
+              onApproveProject={(projectId) =>
+                safeAction(() => api.approveProject(projectId), 'Approved! Running real QA & release checks.')
+              }
+              onVerifyProject={(projectId) =>
+                safeAction(async () => {
+                  const res = await api.verifyProject(projectId);
+                  showToast(
+                    res.verification.passed
+                      ? 'All automated QA checks passed!'
+                      : 'QA found issues — inspect QA_REPORT.md',
+                    !res.verification.passed
+                  );
+                })
+              }
+              onDeleteProject={(projectId) =>
+                safeAction(() => api.deleteProject(projectId), 'Project workspace deleted')
+              }
+              onNotify={showToast}
             />
           )}
 

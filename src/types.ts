@@ -118,6 +118,52 @@ export interface RunnerStats {
   activeTaskIds: string[];
 }
 
+export interface ProjectFileMeta {
+  path: string;
+  size: number;
+  updatedAt: string;
+}
+
+export interface ProjectStage {
+  key: 'architect' | 'backend' | 'frontend' | 'review' | 'qa';
+  label: string;
+  agentId: string;
+  status: 'pending' | 'running' | 'completed' | 'failed';
+  detail: string;
+}
+
+export interface VerificationCheck {
+  name: string;
+  passed: boolean;
+  detail: string;
+}
+
+export interface VerificationReport {
+  passed: boolean;
+  ranAt: string;
+  checks: VerificationCheck[];
+}
+
+export interface BuiltProject {
+  id: string;
+  name: string;
+  goal: string;
+  template: 'webapp' | 'fullstack';
+  requiresApproval: boolean;
+  status: 'building' | 'waiting_approval' | 'ready' | 'failed';
+  providerUsed: string;
+  createdAt: string;
+  updatedAt: string;
+  completedAt: string | null;
+  autoFixAttempts: number;
+  previewUrl: string;
+  downloadUrl: string;
+  stages: ProjectStage[];
+  verification: VerificationReport | null;
+  logs: TaskLog[];
+  files: ProjectFileMeta[];
+}
+
 export interface OfficeSnapshot {
   officeName: string;
   agents: Agent[];
@@ -125,6 +171,7 @@ export interface OfficeSnapshot {
   messages: Message[];
   knowledgeDocs: KnowledgeDoc[];
   playbooks: Playbook[];
+  projects?: BuiltProject[];
   settings: PublicSettings;
   runner: RunnerStats;
 }

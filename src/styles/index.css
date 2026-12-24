@@ -1388,11 +1388,173 @@ dialog::backdrop {
   color: #ffffff;
 }
 
+/* End-to-End Project Studio IDE */
+.studio-layout {
+  display: grid;
+  grid-template-columns: 260px minmax(0, 1fr);
+  gap: 18px;
+  align-items: start;
+}
+
+.live-task-item.selected-project {
+  border-color: var(--accent-teal);
+  background: var(--accent-teal-soft);
+}
+
+.pipeline-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(165px, 1fr));
+  gap: 10px;
+}
+
+.pipeline-step {
+  padding: 10px 12px;
+  border-radius: var(--radius-md);
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-hairline);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.pipeline-step.completed {
+  border-color: light-dark(rgba(21, 128, 61, 0.25), rgba(74, 222, 128, 0.28));
+}
+
+.pipeline-step.running {
+  border-color: var(--accent-teal);
+}
+
+.qa-checks-box {
+  padding: 14px;
+  border-radius: var(--radius-md);
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-hairline);
+}
+
+.ide-split {
+  display: grid;
+  grid-template-columns: 230px minmax(0, 1fr);
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-md);
+  overflow: hidden;
+  min-height: 440px;
+}
+
+.file-tree {
+  background: var(--bg-elevated);
+  border-right: 1px solid var(--border-hairline);
+  display: flex;
+  flex-direction: column;
+  overflow-y: auto;
+  max-height: 520px;
+}
+
+.file-tree-header {
+  padding: 10px 12px;
+  font-size: 0.74rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--ink-muted);
+  border-bottom: 1px solid var(--border-hairline);
+}
+
+.file-tree-btn {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 8px 12px;
+  border: none;
+  background: transparent;
+  text-align: left;
+  font-size: 0.78rem;
+  font-family: var(--font-mono);
+  color: var(--ink-secondary);
+  width: 100%;
+}
+
+.file-tree-btn:hover {
+  background: var(--bg-subtle);
+  color: var(--ink-primary);
+}
+
+.file-tree-btn.active {
+  background: var(--accent-teal-soft);
+  color: var(--accent-teal);
+  font-weight: 600;
+}
+
+.file-size {
+  margin-left: auto;
+  font-size: 0.68rem;
+  color: var(--ink-muted);
+  flex-shrink: 0;
+}
+
+.code-pane {
+  display: flex;
+  flex-direction: column;
+  background: var(--bg-code);
+  min-width: 0;
+}
+
+.code-pane-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 12px;
+  background: var(--bg-surface);
+  border-bottom: 1px solid var(--border-hairline);
+  gap: 8px;
+}
+
+.code-editor {
+  flex: 1;
+  width: 100%;
+  min-height: 400px;
+  padding: 14px;
+  border: none;
+  background: var(--bg-code);
+  color: var(--ink-primary);
+  font-family: var(--font-mono);
+  font-size: 0.8rem;
+  line-height: 1.6;
+  resize: vertical;
+  outline: none;
+}
+
+.preview-frame-wrap {
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-md);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+.preview-frame-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 12px;
+  background: var(--bg-elevated);
+  border-bottom: 1px solid var(--border-hairline);
+}
+
+.preview-iframe {
+  width: 100%;
+  height: 540px;
+  border: none;
+  background: var(--bg-canvas);
+}
+
 /* Responsive Breakpoints */
 @media (max-width: 1120px) {
   .office-layout,
   .meeting-layout,
-  .two-col-grid {
+  .two-col-grid,
+  .studio-layout,
+  .ide-split {
     grid-template-columns: 1fr;
   }
   .live-panel {

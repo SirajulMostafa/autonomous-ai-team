@@ -45,13 +45,14 @@ export class OfficeStore extends EventEmitter {
       try {
         const parsed = JSON.parse(fs.readFileSync(DB_PATH, 'utf8'));
         if (parsed && Array.isArray(parsed.agents) && Array.isArray(parsed.tasks)) {
+          if (!Array.isArray(parsed.projects)) parsed.projects = [];
           return parsed;
         }
       } catch (err) {
         console.warn('[Store] Failed to parse existing office-db.json, re-seeding:', err.message);
       }
     }
-    const seed = createSeedData();
+    const seed = { ...createSeedData(), projects: [] };
     atomicWriteJson(DB_PATH, seed);
     return seed;
   }
@@ -154,7 +155,8 @@ export class OfficeStore extends EventEmitter {
   }
 
   resetDemo() {
-    this.state = createSeedData();
+    const existingProjects = Array.isArray(this.state.projects) ? this.state.projects : [];
+    this.state = { ...createSeedData(), projects: existingProjects };
     this.persist();
     this.broadcast('state_reset', {});
     return this.getSnapshot();
@@ -304,6 +306,41 @@ export class OfficeStore extends EventEmitter {
     this.state.knowledgeDocs.splice(idx, 1);
     this.persist();
     this.broadcast('kb_deleted', { id });
+    return true;
+  }
+
+  getProject(id) {
+    return (this.state.projects || []).find((p) => p.id === id) || null;
+  }
+
+  addProject(project) {
+    if (!Array.isArray(this.state.projects)) this.state.projects = [];
+    this.state.projects.unshift(project);
+    this.persist();
+    this.broadcast('project_created', project);
+    return project;
+  }
+
+  updateProject(id, updater) {
+    const project = this.getProject(id);
+    if (!project) return null;
+    if (typeof updater === 'function') {
+      updater(project);
+    } else {
+      Object.assign(project, updater);
+    }
+    this.persist();
+    this.broadcast('project_updated', project);
+    return project;
+  }
+
+  deleteProject(id) {
+    if (!Array.isArray(this.state.projects)) return false;
+    const idx = this.state.projects.findIndex((p) => p.id === id);
+    if (idx === -1) return false;
+    this.state.projects.splice(idx, 1);
+    this.persist();
+    this.broadcast('project_deleted', { id });
     return true;
   }
 }
